@@ -25,8 +25,10 @@ class ReminderReceiver : BroadcastReceiver() {
             prefs.edit().putString(KEY_LAST_ERROR, "Exact alarm permission was revoked").apply()
         }
 
-        try { vibrate(context) } catch (_: RuntimeException) { }
         try {
+            // Scheduled reminders run in the background. Let NotificationManager
+            // deliver vibration through the notification channel instead of
+            // relying on a direct Vibrator call from this receiver.
             showNotification(context)
         } catch (_: RuntimeException) {
             prefs.edit().putString(KEY_LAST_ERROR, "Notifications are blocked").apply()
@@ -34,20 +36,9 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 
     fun testNow(context: Context) {
-        vibrate(context)
+        // Use the same notification + channel vibration path as a scheduled
+        // reminder, so this test validates the actual alert configuration.
         showNotification(context)
-    }
-
-    private fun vibrate(context: Context) {
-        val vibrator = getVibrator(context) ?: return
-        if (!vibrator.hasVibrator()) return
-        val pattern = longArrayOf(0, 450, 180, 450, 180, 700)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
-        } else {
-            @Suppress("DEPRECATION")
-            vibrator.vibrate(pattern, -1)
-        }
     }
 
     private fun showNotification(context: Context) {
@@ -55,8 +46,9 @@ class ReminderReceiver : BroadcastReceiver() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(CHANNEL_ID, "Walking reminders",
                 NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "StepPulse walking reminders; vibration is controlled by the app so Silence vibration works"
-                enableVibration(false)
+                description = "StepPulse walking reminders with vibration"
+                enableVibration(true)
+                vibrationPattern = VIBRATION_PATTERN
                 setShowBadge(true)
             }
             manager.createNotificationChannel(channel)
@@ -79,6 +71,13 @@ class ReminderReceiver : BroadcastReceiver() {
             .setStyle(NotificationCompat.BigTextStyle().bigText(
                 quote + "\n\nTake a short walk. Your next reminder is in " + nextText + "."))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .apply {
+                // Android 8+ reads vibration from the channel. Older versions
+                // read it from the notification itself.
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                    setVibrate(VIBRATION_PATTERN)
+                }
+            }
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .setContentIntent(openApp)
@@ -93,9 +92,11 @@ class ReminderReceiver : BroadcastReceiver() {
         const val KEY_INTERVAL = "reminder_interval_millis"
         const val KEY_NEXT_TRIGGER_AT = "next_reminder_at"
         const val KEY_LAST_ERROR = "last_reminder_error"
-        // New ID resets the old channel, which was created with vibration disabled.
-        const val CHANNEL_ID = "step_pulse_walk_v2"
+        // A new ID is required because v2 was created with vibration disabled;
+        // Android does not let the app change that existing channel setting.
+        const val CHANNEL_ID = "step_pulse_walk_v3"
         const val NOTIFICATION_ID = 2020
+        private val VIBRATION_PATTERN = longArrayOf(0, 450, 180, 450, 180, 700)
 
         private val QUOTES = listOf(
             "A little walk can make a big difference.",

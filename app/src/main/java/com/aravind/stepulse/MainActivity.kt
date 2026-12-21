@@ -271,7 +271,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             Toast.makeText(this, "Allow notifications first, then test again.", Toast.LENGTH_LONG).show()
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_TEST_NOTIFICATIONS)
             return
         }
         try {
@@ -342,6 +342,13 @@ class MainActivity : Activity() {
             } else {
                 Toast.makeText(this, "Notifications are required for walking reminders.", Toast.LENGTH_LONG).show()
             }
+        } else if (requestCode == REQUEST_TEST_NOTIFICATIONS) {
+            if (Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                testAlert()
+            } else {
+                Toast.makeText(this, "Allow notifications before testing alerts.", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -365,5 +372,6 @@ class MainActivity : Activity() {
     companion object {
         private const val REQUEST_NOTIFICATIONS = 3001
         private const val REQUEST_EXACT_ALARM = 3002
+        private const val REQUEST_TEST_NOTIFICATIONS = 3003
     }
 }

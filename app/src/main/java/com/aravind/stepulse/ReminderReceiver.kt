@@ -55,9 +55,8 @@ class ReminderReceiver : BroadcastReceiver() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(CHANNEL_ID, "Walking reminders",
                 NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "StepPulse walking reminders and vibration"
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 450, 180, 450, 180, 700)
+                description = "StepPulse walking reminders; vibration is controlled by the app so Silence vibration works"
+                enableVibration(false)
                 setShowBadge(true)
             }
             manager.createNotificationChannel(channel)

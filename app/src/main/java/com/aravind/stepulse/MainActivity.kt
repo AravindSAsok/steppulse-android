@@ -3,6 +3,7 @@ package com.aravind.stepulse
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -11,18 +12,29 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
+import android.view.inputmethod.InputMethodManager
+import android.content.Context
+import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.app.NotificationManagerCompat
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
+    private lateinit var permissionStatus: TextView
     private lateinit var startButton: Button
     private lateinit var stopButton: Button
-    private val prefs by lazy {
-        getSharedPreferences(ReminderReceiver.PREFS, MODE_PRIVATE)
-    }
+    private lateinit var intervalInput: EditText
+    private lateinit var unitSpinner: Spinner
+    private val prefs by lazy { getSharedPreferences(ReminderReceiver.PREFS, MODE_PRIVATE) }
+
+    private val units = listOf("Seconds", "Minutes", "Hours", "Days")
+    private val multipliers = listOf(1_000L, 60_000L, 3_600_000L, 86_400_000L)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -30,6 +42,7 @@ class MainActivity : Activity() {
         window.navigationBarColor = Color.rgb(255, 241, 245)
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         createScreen()
+        loadSavedInterval()
         refreshState()
     }
 
@@ -37,69 +50,86 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(28), dp(34), dp(28), dp(28))
+            setPadding(dp(24), dp(24), dp(24), dp(28))
             setBackgroundColor(Color.rgb(255, 241, 245))
         }
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        scroll.addView(content)
 
         val logo = TextView(this).apply {
             text = "♥"
-            textSize = 42f
+            textSize = 40f
             setTextColor(Color.rgb(232, 62, 112))
             gravity = Gravity.CENTER
         }
-        root.addView(logo, matchWrap())
-
+        content.addView(logo, matchWrap())
         val title = TextView(this).apply {
             text = "StepPulse"
-            textSize = 34f
+            textSize = 32f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(Color.rgb(143, 23, 63))
             gravity = Gravity.CENTER
         }
-        root.addView(title, matchWrap())
-
+        content.addView(title, matchWrap())
         val subtitle = TextView(this).apply {
             text = "A little movement, a lot of love."
             textSize = 16f
             setTextColor(Color.rgb(143, 82, 103))
             gravity = Gravity.CENTER
         }
-        root.addView(subtitle, LinearLayout.LayoutParams(-1, dp(42)))
+        content.addView(subtitle, LinearLayout.LayoutParams(-1, dp(42)))
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(20), dp(26), dp(20), dp(26))
+            setPadding(dp(18), dp(20), dp(18), dp(20))
             setBackgroundColor(Color.WHITE)
         }
-        val interval = TextView(this).apply {
-            text = "20"
-            textSize = 64f
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            setTextColor(Color.rgb(232, 62, 112))
-            gravity = Gravity.CENTER
+        val intervalTitle = TextView(this).apply {
+            text = "REMIND ME EVERY"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(143, 23, 63))
         }
-        card.addView(interval, matchWrap())
-        val minutes = TextView(this).apply {
-            text = "MINUTES BETWEEN WALKS"
-            textSize = 12f
-            letterSpacing = 0.12f
+        card.addView(intervalTitle, matchWrap())
+
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        intervalInput = EditText(this).apply {
+            setText("20")
+            textSize = 20f
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+            hint = "10"
+            setPadding(dp(12), 0, dp(12), 0)
+            contentDescription = "Reminder interval amount"
+        }
+        controls.addView(intervalInput, LinearLayout.LayoutParams(0, dp(54), 1f))
+        unitSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, units)
+            setSelection(1)
+        }
+        controls.addView(unitSpinner, LinearLayout.LayoutParams(0, dp(54), 1.4f).apply {
+            marginStart = dp(10)
+        })
+        card.addView(controls, LinearLayout.LayoutParams(-1, dp(60)).apply {
+            topMargin = dp(8)
+        })
+        val rangeHint = TextView(this).apply {
+            text = "Choose from 10 seconds up to 200 days."
+            textSize = 13f
             setTextColor(Color.rgb(143, 82, 103))
-            gravity = Gravity.CENTER
         }
-        card.addView(minutes, LinearLayout.LayoutParams(-1, dp(30)))
-        val hint = TextView(this).apply {
-            text = "A gentle reminder to stand up, stretch, and take a short walk."
-            textSize = 15f
-            setTextColor(Color.rgb(92, 65, 76))
-            gravity = Gravity.CENTER
-        }
-        card.addView(hint, LinearLayout.LayoutParams(-1, dp(58)))
-        val cardParams = LinearLayout.LayoutParams(-1, dp(230)).apply {
-            topMargin = dp(28)
-            bottomMargin = dp(24)
-        }
-        root.addView(card, cardParams)
+        card.addView(rangeHint, matchWrap())
+        content.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(24)
+            bottomMargin = dp(18)
+        })
 
         status = TextView(this).apply {
             textSize = 15f
@@ -107,48 +137,104 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(143, 23, 63))
             gravity = Gravity.CENTER
         }
-        root.addView(status, LinearLayout.LayoutParams(-1, dp(48)))
+        content.addView(status, LinearLayout.LayoutParams(-1, dp(44)))
 
-        startButton = Button(this).apply {
-            text = "START MY DAY"
-            textSize = 15f
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(232, 62, 112)))
-            setOnClickListener { requestPermissionsAndStart() }
+        permissionStatus = TextView(this).apply {
+            textSize = 13f
+            setTextColor(Color.rgb(143, 23, 63))
+            gravity = Gravity.CENTER
         }
-        root.addView(startButton, LinearLayout.LayoutParams(-1, dp(56)).apply {
-            topMargin = dp(8)
+        content.addView(permissionStatus, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(12)
         })
 
-        stopButton = Button(this).apply {
-            text = "Stop reminders"
-            textSize = 15f
-            isAllCaps = false
-            setTextColor(Color.rgb(143, 23, 63))
-            setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(255, 213, 226)))
-            setOnClickListener { stopReminders() }
+        startButton = makeButton("START REMINDERS", Color.rgb(232, 62, 112), Color.WHITE) {
+            validateAndStart()
         }
-        root.addView(stopButton, LinearLayout.LayoutParams(-1, dp(52)).apply {
-            topMargin = dp(12)
+        content.addView(startButton, LinearLayout.LayoutParams(-1, dp(54)).apply {
+            topMargin = dp(4)
+        })
+
+        stopButton = makeButton("Stop reminders", Color.rgb(255, 213, 226), Color.rgb(143, 23, 63)) {
+            stopReminders()
+        }
+        content.addView(stopButton, LinearLayout.LayoutParams(-1, dp(50)).apply {
+            topMargin = dp(10)
+        })
+
+        val testButton = makeButton("Test notification + vibration", Color.rgb(255, 228, 237), Color.rgb(143, 23, 63)) {
+            testAlert()
+        }
+        content.addView(testButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            topMargin = dp(10)
+        })
+
+        val settingsButton = makeButton("Fix notification / battery settings", Color.rgb(255, 228, 237), Color.rgb(143, 23, 63)) {
+            openAppSettings()
+        }
+        content.addView(settingsButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            topMargin = dp(10)
         })
 
         val footer = TextView(this).apply {
-            text = "Silencing a notification won't stop your next reminder. ❤️"
+            text = "For reliable delivery on Samsung, allow notifications and Alarms & reminders. Set StepPulse battery use to Unrestricted if reminders are being stopped by the phone."
             textSize = 12f
             setTextColor(Color.rgb(143, 82, 103))
             gravity = Gravity.CENTER
         }
-        root.addView(footer, LinearLayout.LayoutParams(-1, dp(56)).apply {
+        content.addView(footer, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(18)
         })
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+    }
+
+    private fun makeButton(label: String, background: Int, foreground: Int, action: () -> Unit) =
+        Button(this).apply {
+            text = label
+            textSize = 14f
+            isAllCaps = false
+            setTextColor(foreground)
+            setBackgroundTintList(android.content.res.ColorStateList.valueOf(background))
+            setOnClickListener { action() }
+        }
+
+    private fun loadSavedInterval() {
+        val millis = prefs.getLong(ReminderReceiver.KEY_INTERVAL, AlarmScheduler.DEFAULT_INTERVAL_MILLIS)
+        val index = when {
+            millis % 86_400_000L == 0L -> 3
+            millis % 3_600_000L == 0L -> 2
+            millis % 60_000L == 0L -> 1
+            else -> 0
+        }
+        intervalInput.setText((millis / multipliers[index]).toString())
+        unitSpinner.setSelection(index)
+    }
+
+    private fun validateAndStart() {
+        val amount = intervalInput.text.toString().toLongOrNull()
+        if (amount == null || amount <= 0L) {
+            Toast.makeText(this, "Enter a valid reminder interval.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val millis = try {
+            Math.multiplyExact(amount, multipliers[unitSpinner.selectedItemPosition])
+        } catch (_: ArithmeticException) {
+            Long.MAX_VALUE
+        }
+        if (millis !in AlarmScheduler.MIN_INTERVAL_MILLIS..AlarmScheduler.MAX_INTERVAL_MILLIS) {
+            Toast.makeText(this, "Choose between 10 seconds and 200 days.", Toast.LENGTH_LONG).show()
+            return
+        }
+        prefs.edit().putLong(ReminderReceiver.KEY_INTERVAL, millis).apply()
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+            .hideSoftInputFromWindow(intervalInput.windowToken, 0)
+        requestPermissionsAndStart()
     }
 
     private fun requestPermissionsAndStart() {
         if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
             return
         }
@@ -161,42 +247,88 @@ class MainActivity : Activity() {
                 data = Uri.parse("package:$packageName")
             }
             startActivityForResult(intent, REQUEST_EXACT_ALARM)
-            Toast.makeText(this, "Allow StepPulse under Alarms & reminders, then return here.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Allow StepPulse under Alarms & reminders, then return.", Toast.LENGTH_LONG).show()
             return
         }
         activateReminders()
     }
 
     private fun activateReminders() {
-        prefs.edit().putBoolean(ReminderReceiver.KEY_ACTIVE, true).apply()
-        AlarmScheduler.scheduleNext(this)
-        Toast.makeText(this, "You're all set! First reminder in 20 minutes. 💗", Toast.LENGTH_LONG).show()
-        refreshState()
+        try {
+            prefs.edit().putBoolean(ReminderReceiver.KEY_ACTIVE, true).remove(ReminderReceiver.KEY_LAST_ERROR).apply()
+            AlarmScheduler.scheduleNext(this)
+            Toast.makeText(this, "Reminders started! First alert is scheduled.", Toast.LENGTH_LONG).show()
+            refreshState()
+        } catch (_: SecurityException) {
+            prefs.edit().putBoolean(ReminderReceiver.KEY_ACTIVE, false)
+                .putString(ReminderReceiver.KEY_LAST_ERROR, "Exact alarm access is required").apply()
+            Toast.makeText(this, "Allow StepPulse in Alarms & reminders, then try again.", Toast.LENGTH_LONG).show()
+            refreshState()
+        }
+    }
+
+    private fun testAlert() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "Allow notifications first, then test again.", Toast.LENGTH_LONG).show()
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+            return
+        }
+        try {
+            ReminderReceiver().testNow(this)
+            Toast.makeText(this, "Test alert sent. Check notification and vibration settings.", Toast.LENGTH_LONG).show()
+        } catch (_: RuntimeException) {
+            Toast.makeText(this, "Test alert failed. Check app notification settings.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun stopReminders() {
         prefs.edit().putBoolean(ReminderReceiver.KEY_ACTIVE, false).apply()
         AlarmScheduler.cancel(this)
-        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            getSystemService(android.os.VibratorManager::class.java).defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            getSystemService(VIBRATOR_SERVICE) as android.os.Vibrator
-        }
-        vibrator.cancel()
+        ReminderReceiver.getVibrator(this)?.cancel()
         getSystemService(android.app.NotificationManager::class.java)
             .cancel(ReminderReceiver.NOTIFICATION_ID)
         Toast.makeText(this, "Reminders stopped.", Toast.LENGTH_SHORT).show()
         refreshState()
     }
 
+    private fun openAppSettings() {
+        val intent = if (Build.VERSION.SDK_INT >= 26) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+        }
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
+    }
+
     private fun refreshState() {
+        if (!::status.isInitialized) return
         val active = prefs.getBoolean(ReminderReceiver.KEY_ACTIVE, false)
-        status.text = if (active) "●  Your walking reminders are ON" else "○  Ready when you are"
+        val notificationEnabled = NotificationManagerCompat.from(this).areNotificationsEnabled()
+        val exactEnabled = AlarmScheduler.canSchedule(this)
+        status.text = if (active) "●  Your reminders are ON" else "○  Ready when you are"
         startButton.isEnabled = !active
         startButton.alpha = if (active) 0.55f else 1f
         stopButton.isEnabled = active
         stopButton.alpha = if (active) 1f else 0.55f
+        intervalInput.isEnabled = !active
+        unitSpinner.isEnabled = !active
+        val messages = mutableListOf<String>()
+        messages.add(if (notificationEnabled) "✓ Notifications allowed" else "⚠ Notifications are blocked")
+        messages.add(if (exactEnabled) "✓ Exact alarms allowed" else "⚠ Alarms & reminders access needed")
+        val channel = if (Build.VERSION.SDK_INT >= 26)
+            getSystemService(android.app.NotificationManager::class.java).getNotificationChannel(ReminderReceiver.CHANNEL_ID)
+        else null
+        if (channel != null && channel.importance == android.app.NotificationManager.IMPORTANCE_NONE)
+            messages.add("⚠ Walking reminder channel is blocked")
+        permissionStatus.text = messages.joinToString("\n")
+        if (active && !exactEnabled) {
+            prefs.edit().putString(ReminderReceiver.KEY_LAST_ERROR, "Exact alarm permission is disabled").apply()
+        }
     }
 
     override fun onRequestPermissionsResult(
@@ -205,9 +337,11 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQUEST_NOTIFICATIONS) {
             if (Build.VERSION.SDK_INT < 33 ||
-                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
-            ) continueStart()
-            else Toast.makeText(this, "Please allow notifications for walking reminders.", Toast.LENGTH_LONG).show()
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                continueStart()
+            } else {
+                Toast.makeText(this, "Notifications are required for walking reminders.", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -216,7 +350,7 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_EXACT_ALARM) {
             if (AlarmScheduler.canSchedule(this)) activateReminders()
-            else Toast.makeText(this, "Exact alarm access is needed for reliable 20-minute reminders.", Toast.LENGTH_LONG).show()
+            else Toast.makeText(this, "Exact alarm access is needed. Enable it and try again.", Toast.LENGTH_LONG).show()
         }
     }
 

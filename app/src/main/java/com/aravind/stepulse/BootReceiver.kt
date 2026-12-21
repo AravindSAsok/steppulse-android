@@ -7,11 +7,16 @@ import android.content.Intent
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
-        val active = context.getSharedPreferences(
-            ReminderReceiver.PREFS, Context.MODE_PRIVATE
-        ).getBoolean(ReminderReceiver.KEY_ACTIVE, false)
+        val prefs = context.getSharedPreferences(ReminderReceiver.PREFS, Context.MODE_PRIVATE)
+        val active = prefs.getBoolean(ReminderReceiver.KEY_ACTIVE, false)
         if (active && AlarmScheduler.canSchedule(context)) {
-            AlarmScheduler.scheduleNext(context)
+            try {
+                AlarmScheduler.scheduleNext(context)
+            } catch (_: SecurityException) {
+                prefs.edit().putString(
+                    ReminderReceiver.KEY_LAST_ERROR, "Allow alarms & reminders to resume StepPulse"
+                ).apply()
+            }
         }
     }
 }

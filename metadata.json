@@ -1,5 +1,0 @@
-{
-  "name": "StepPulse",
-  "description": "A tiny offline-first 20-minute walking reminder with vibration, notifications, and rotating motivational quotes.",
-  "requestFramePermissions": []
-}

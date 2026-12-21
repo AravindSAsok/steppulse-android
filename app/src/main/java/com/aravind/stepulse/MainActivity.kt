@@ -169,11 +169,17 @@ class MainActivity : Activity() {
             topMargin = dp(10)
         })
 
-        val settingsButton = makeButton("Fix notification / battery settings", Color.rgb(255, 228, 237), Color.rgb(143, 23, 63)) {
+        val settingsButton = makeButton("Open notification settings", Color.rgb(255, 228, 237), Color.rgb(143, 23, 63)) {
             openAppSettings()
         }
         content.addView(settingsButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(10)
+        })
+        val batteryButton = makeButton("Open battery settings", Color.rgb(255, 228, 237), Color.rgb(143, 23, 63)) {
+            openBatterySettings()
+        }
+        content.addView(batteryButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            topMargin = dp(8)
         })
 
         val footer = TextView(this).apply {
@@ -300,6 +306,14 @@ class MainActivity : Activity() {
         }
         try {
             startActivity(intent)
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
+    }
+
+    private fun openBatterySettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         } catch (_: Exception) {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         }

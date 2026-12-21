@@ -33,6 +33,11 @@ class ReminderReceiver : BroadcastReceiver() {
         }
     }
 
+    fun testNow(context: Context) {
+        vibrate(context)
+        showNotification(context)
+    }
+
     private fun vibrate(context: Context) {
         val vibrator = getVibrator(context) ?: return
         if (!vibrator.hasVibrator()) return

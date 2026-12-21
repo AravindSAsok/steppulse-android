@@ -92,6 +92,7 @@ class ReminderReceiver : BroadcastReceiver() {
         const val PREFS = "step_pulse_settings"
         const val KEY_ACTIVE = "reminders_active"
         const val KEY_INTERVAL = "reminder_interval_millis"
+        const val KEY_NEXT_TRIGGER_AT = "next_reminder_at"
         const val KEY_LAST_ERROR = "last_reminder_error"
         // New ID resets the old channel, which was created with vibration disabled.
         const val CHANNEL_ID = "step_pulse_walk_v2"

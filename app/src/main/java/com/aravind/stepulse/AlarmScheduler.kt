@@ -32,12 +32,14 @@ object AlarmScheduler {
 
         // Android rate-limits allow-while-idle alarms. Short intervals use ordinary
         // exact alarms; longer intervals can wake the device from Doze.
+        val interval = prefs.getLong(ReminderReceiver.KEY_INTERVAL, DEFAULT_INTERVAL_MILLIS)
+            .coerceIn(MIN_INTERVAL_MILLIS, MAX_INTERVAL_MILLIS)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !canSchedule(context)) {
             // Permission may be revoked during an active schedule. Keep a best-effort
             // inexact reminder rather than silently ending the repeating series.
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeTriggerAt, pending)
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
-            safeTriggerAt - System.currentTimeMillis() >= 9L * 60L * 1000L) {
+            interval >= 9L * 60L * 1000L) {
             alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeTriggerAt, pending)
         } else {
             alarmManager.setExact(AlarmManager.RTC_WAKEUP, safeTriggerAt, pending)

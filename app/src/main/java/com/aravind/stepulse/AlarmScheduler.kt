@@ -19,7 +19,11 @@ object AlarmScheduler {
         val alarmManager = context.getSystemService(AlarmManager::class.java)
         val pending = pendingIntent(context)
         val triggerAt = System.currentTimeMillis() + interval
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && interval >= 9L * 60L * 1000L) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !canSchedule(context)) {
+            // Permission may be revoked while a schedule is active. Keep a
+            // best-effort inexact reminder rather than silently stopping forever.
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && interval >= 9L * 60L * 1000L) {
             alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
         } else {
             alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pending)

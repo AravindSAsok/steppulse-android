@@ -224,6 +224,10 @@ def main() -> None:
         if "AndroidManifest.xml" not in names or "resources.arsc" not in names:
             raise SystemExit("FAIL: APK has no compiled manifest or resource table")
         manifest_elements = parse_binary_xml(apk.read("AndroidManifest.xml"))
+        uses_sdk = next((attrs for tag, attrs in manifest_elements if tag == "uses-sdk"), None)
+        min_sdk = uses_sdk.get("minSdkVersion") if uses_sdk else None
+        if min_sdk is None or min_sdk[0] != 0x10 or min_sdk[1] < 26:
+            raise SystemExit("FAIL: compiled manifest does not establish minSdkVersion >= 26")
         app_element = next((attrs for tag, attrs in manifest_elements if tag == "application"), None)
         if app_element is None:
             raise SystemExit("FAIL: compiled manifest has no application element")
@@ -239,7 +243,7 @@ def main() -> None:
         resources = parse_resource_table(apk.read("resources.arsc"))
         for resource_id, expected_name in ((icon_id, "ic_launcher"), (round_icon_id, "ic_launcher_round")):
             entries = resources.get(resource_id, [])
-            if not any(e["type"] == "mipmap" and e["name"] == expected_name and e["density"] == 0xFFFE and e["sdk"] == 26 and str(e["value"]).endswith(f"/{expected_name}.xml") for e in entries):
+            if not any(e["type"] == "mipmap" and e["name"] == expected_name and e["density"] == 0xFFFE and (e["sdk"] == 0 or e["sdk"] >= 26) and str(e["value"]).endswith(f"/{expected_name}.xml") for e in entries):
                 raise SystemExit(f"FAIL: {expected_name} does not resolve to its anydpi-v26 adaptive XML")
             if not any(e["type"] == "mipmap" and e["name"] == expected_name and e["value"] and str(e["value"]).endswith("/ic_launcher.png") for e in entries):
                 raise SystemExit(f"FAIL: {expected_name} is missing its legacy bitmap fallback")

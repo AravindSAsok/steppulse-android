@@ -214,7 +214,7 @@ def main() -> None:
         if children["monochrome"] != "@drawable/ic_launcher_foreground_art":
             raise SystemExit(f"FAIL: {filename} monochrome resource is incorrect")
 
-    for relative in ("mipmap-xxxhdpi/ic_launcher.png", "drawable-nodpi/ic_launcher_foreground_art.png"):
+    for relative in ("mipmap-xxxhdpi/ic_launcher.png", "mipmap-xxxhdpi/ic_launcher_round.png", "drawable-nodpi/ic_launcher_foreground_art.png"):
         validate_png((res / relative).read_bytes(), f"source {relative}")
     if not APK.is_file():
         raise SystemExit(f"FAIL: APK missing: {APK}")
@@ -245,7 +245,7 @@ def main() -> None:
             entries = resources.get(resource_id, [])
             if not any(e["type"] == "mipmap" and e["name"] == expected_name and e["density"] == 0xFFFE and (e["sdk"] == 0 or e["sdk"] >= 26) and str(e["value"]).endswith(f"/{expected_name}.xml") for e in entries):
                 raise SystemExit(f"FAIL: {expected_name} does not resolve to its anydpi-v26 adaptive XML")
-            if not any(e["type"] == "mipmap" and e["name"] == expected_name and e["value"] and str(e["value"]).endswith("/ic_launcher.png") for e in entries):
+            if not any(e["type"] == "mipmap" and e["name"] == expected_name and e["value"] and str(e["value"]).endswith(f"/{expected_name}.png") for e in entries):
                 raise SystemExit(f"FAIL: {expected_name} is missing its legacy bitmap fallback")
 
         for xml_name in ("ic_launcher.xml", "ic_launcher_round.xml"):
@@ -273,9 +273,11 @@ def main() -> None:
             if not expected_art(fg) or refs["foreground"] != refs["monochrome"] or not expected_art(mono):
                 raise SystemExit(f"FAIL: {xml_name} foreground/monochrome do not resolve to the matching shoe-and-pulse artwork")
 
-        bitmap_paths = [n for n in names if n.endswith("/ic_launcher.png") or n.endswith("/ic_launcher_foreground_art.png")]
+        bitmap_paths = [n for n in names if n.endswith("/ic_launcher.png") or n.endswith("/ic_launcher_round.png") or n.endswith("/ic_launcher_foreground_art.png")]
         if not any("mipmap-xxxhdpi" in n and n.endswith("/ic_launcher.png") for n in bitmap_paths):
-            raise SystemExit("FAIL: APK is missing the highest-density legacy icon")
+            raise SystemExit("FAIL: APK is missing the highest-density normal legacy icon")
+        if not any("mipmap-xxxhdpi" in n and n.endswith("/ic_launcher_round.png") for n in bitmap_paths):
+            raise SystemExit("FAIL: APK is missing the highest-density round legacy icon")
         if not any("drawable-nodpi" in n and n.endswith("/ic_launcher_foreground_art.png") for n in bitmap_paths):
             raise SystemExit("FAIL: APK is missing the adaptive foreground bitmap")
         for path in bitmap_paths:

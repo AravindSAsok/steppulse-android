@@ -276,7 +276,7 @@ def main() -> None:
             raise SystemExit("FAIL: APK is missing the adaptive foreground bitmap")
         for path in bitmap_paths:
             width, height, _, _ = validate_png(apk.read(path), f"APK {path}")
-            if path.endswith("ic_launcher_foreground_art.png") and (width, height) != (432, 432):
+            if path.endswith("ic_launcher_foreground_art.png") and (width, height) != (216, 216):
                 raise SystemExit("FAIL: adaptive foreground bitmap dimensions changed")
 
     print("PASS: compiled manifest uses explicit normal and round launcher resource IDs")

@@ -18,6 +18,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.content.Context
+import android.media.AudioManager
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -167,7 +168,7 @@ class MainActivity : Activity() {
             topMargin = dp(10)
         })
 
-        val testButton = makeButton("Test notification (channel vibration)", Color.rgb(255, 228, 237), Color.rgb(143, 23, 63)) {
+        val testButton = makeButton("Test notification (sound + vibration)", Color.rgb(255, 228, 237), Color.rgb(143, 23, 63)) {
             testAlert()
         }
         content.addView(testButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
@@ -181,7 +182,7 @@ class MainActivity : Activity() {
             topMargin = dp(8)
         })
 
-        val settingsButton = makeButton("Open walking reminder vibration settings", Color.rgb(255, 228, 237), Color.rgb(143, 23, 63)) {
+        val settingsButton = makeButton("Open walking reminder sound & vibration settings", Color.rgb(255, 228, 237), Color.rgb(143, 23, 63)) {
             openReminderChannelSettings()
         }
         content.addView(settingsButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
@@ -194,7 +195,7 @@ class MainActivity : Activity() {
             topMargin = dp(8)
         })
 
-        val diagnosticsButton = makeButton("Copy vibration diagnostics", Color.rgb(255, 228, 237), Color.rgb(143, 23, 63)) {
+        val diagnosticsButton = makeButton("Copy sound & vibration diagnostics", Color.rgb(255, 228, 237), Color.rgb(143, 23, 63)) {
             copyVibrationDiagnostics()
         }
         content.addView(diagnosticsButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
@@ -307,13 +308,18 @@ class MainActivity : Activity() {
             val channelState = VibrationPatterns.channelStatus(
                 channelExists = channel != null,
                 importance = channel?.importance ?: android.app.NotificationManager.IMPORTANCE_NONE,
-                shouldVibrate = channel?.shouldVibrate() == true
+                shouldVibrate = channel?.shouldVibrate() == true,
+                hasSound = channel?.sound != null
             )
             val message = when (channelState) {
                 VibrationPatterns.ChannelStatus.READY ->
-                    "Test notification sent. Android channel vibration is enabled."
+                    "Test notification sent. Android channel sound and vibration are enabled."
                 VibrationPatterns.ChannelStatus.VIBRATION_DISABLED ->
                     "Notification sent, but channel vibration is OFF. Open reminder settings."
+                VibrationPatterns.ChannelStatus.SOUND_DISABLED ->
+                    "Notification sent, but channel sound is OFF. Open reminder settings."
+                VibrationPatterns.ChannelStatus.SOUND_AND_VIBRATION_DISABLED ->
+                    "Notification sent, but channel sound and vibration are OFF. Open reminder settings."
                 VibrationPatterns.ChannelStatus.BLOCKED ->
                     "The walking reminder notification channel is blocked."
                 VibrationPatterns.ChannelStatus.LOW_IMPORTANCE ->
@@ -390,8 +396,8 @@ class MainActivity : Activity() {
 
     private fun copyVibrationDiagnostics() {
         val clipboard = getSystemService(ClipboardManager::class.java)
-        clipboard.setPrimaryClip(ClipData.newPlainText("StepPulse vibration diagnostics", buildVibrationDiagnostics()))
-        Toast.makeText(this, "Vibration diagnostics copied. Paste them into ChatGPT.", Toast.LENGTH_LONG).show()
+        clipboard.setPrimaryClip(ClipData.newPlainText("StepPulse alert diagnostics", buildVibrationDiagnostics()))
+        Toast.makeText(this, "Sound and vibration diagnostics copied.", Toast.LENGTH_LONG).show()
     }
 
     private fun buildVibrationDiagnostics(): String {
@@ -409,6 +415,15 @@ class MainActivity : Activity() {
             packageInfo.versionCode.toLong()
         }
         val channelPattern = channel?.vibrationPattern?.joinToString(",") ?: "unavailable"
+        val audioAttributes = channel?.audioAttributes
+        val audioManager = getSystemService(AudioManager::class.java)
+        val ringerMode = audioManager?.ringerMode ?: -1
+        val ringerModeName = when (ringerMode) {
+            AudioManager.RINGER_MODE_NORMAL -> "NORMAL"
+            AudioManager.RINGER_MODE_VIBRATE -> "VIBRATE"
+            AudioManager.RINGER_MODE_SILENT -> "SILENT"
+            else -> "UNAVAILABLE"
+        }
         val interruptionFilter = try {
             manager.currentInterruptionFilter
         } catch (_: SecurityException) {
@@ -437,12 +452,18 @@ class MainActivity : Activity() {
             "ChannelImportance=${channel?.importance ?: -1}",
             "ChannelShouldVibrate=${channel?.shouldVibrate() ?: false}",
             "ChannelVibrationPattern=$channelPattern",
-            "ChannelSound=${channel?.sound ?: "unavailable"}",
+            "ChannelHasSound=${channel?.sound != null}",
+            "ChannelSound=${channel?.sound?.toString() ?: if (channel == null) "unavailable" else "none"}",
+            "ChannelAudioUsage=${audioAttributes?.usage ?: -1}",
+            "ChannelAudioContentType=${audioAttributes?.contentType ?: -1}",
+            "RingerMode=$ringerModeName ($ringerMode)",
             "InterruptionFilter=$dnd",
             "DeviceIdle=${powerManager.isDeviceIdleMode}",
             "LastReceiverAt=${formatDiagnosticTime(prefs.getLong(ReminderReceiver.KEY_LAST_RECEIVER_AT, 0L))}",
             "LastScheduleResult=${prefs.getString(ReminderReceiver.KEY_LAST_SCHEDULE_RESULT, "not recorded")}",
             "LastNotificationAt=${formatDiagnosticTime(prefs.getLong(ReminderReceiver.KEY_LAST_NOTIFICATION_POSTED_AT, 0L))}",
+            "LastScheduledNotificationAt=${formatDiagnosticTime(prefs.getLong(ReminderReceiver.KEY_LAST_SCHEDULED_NOTIFICATION_AT, 0L))}",
+            "LastManualNotificationTestAt=${formatDiagnosticTime(prefs.getLong(ReminderReceiver.KEY_LAST_MANUAL_NOTIFICATION_AT, 0L))}",
             "LastNotificationSource=${prefs.getString(ReminderReceiver.KEY_LAST_NOTIFICATION_SOURCE, "not recorded")}",
             "LastNotificationChannel=${prefs.getString(ReminderReceiver.KEY_LAST_NOTIFICATION_CHANNEL, "not recorded")}",
             "LastNotificationCategory=${prefs.getString(ReminderReceiver.KEY_LAST_NOTIFICATION_CATEGORY, "not recorded")}",
@@ -482,15 +503,27 @@ class MainActivity : Activity() {
         val channelState = VibrationPatterns.channelStatus(
             channelExists = channel != null,
             importance = channel?.importance ?: android.app.NotificationManager.IMPORTANCE_NONE,
-            shouldVibrate = channel?.shouldVibrate() == true
+            shouldVibrate = channel?.shouldVibrate() == true,
+            hasSound = channel?.sound != null
         )
         messages.add(
             when (channelState) {
-                VibrationPatterns.ChannelStatus.READY -> "✓ Walking reminder channel vibration enabled"
+                VibrationPatterns.ChannelStatus.READY -> "✓ Walking reminder channel sound + vibration enabled"
                 VibrationPatterns.ChannelStatus.VIBRATION_DISABLED -> "⚠ Walking reminder channel vibration is OFF"
+                VibrationPatterns.ChannelStatus.SOUND_DISABLED -> "⚠ Walking reminder channel sound is OFF"
+                VibrationPatterns.ChannelStatus.SOUND_AND_VIBRATION_DISABLED -> "⚠ Walking reminder channel sound + vibration are OFF"
                 VibrationPatterns.ChannelStatus.BLOCKED -> "⚠ Walking reminder notifications are blocked"
                 VibrationPatterns.ChannelStatus.LOW_IMPORTANCE -> "⚠ Walking reminder channel importance is low"
                 VibrationPatterns.ChannelStatus.NOT_CREATED -> "⚠ Walking reminder notification channel is missing"
+            }
+        )
+        val ringerMode = getSystemService(AudioManager::class.java)?.ringerMode ?: -1
+        messages.add(
+            when (ringerMode) {
+                AudioManager.RINGER_MODE_NORMAL -> "Ringer mode: normal"
+                AudioManager.RINGER_MODE_VIBRATE -> "Ringer mode: vibrate only"
+                AudioManager.RINGER_MODE_SILENT -> "Ringer mode: silent"
+                else -> "Ringer mode: unavailable"
             }
         )
         val dndFilter = try {

@@ -14,6 +14,11 @@ class VibrationPatternsTest {
     }
 
     @Test
+    fun upgradedInstallationsUseANewVersionedSoundAndVibrationChannel() {
+        assertEquals("step_pulse_walk_v4", ReminderReceiver.CHANNEL_ID)
+    }
+
+    @Test
     fun reminderPatternHasValidPausesAndActivePulses() {
         val pattern = VibrationPatterns.reminder()
         assertArrayEquals(longArrayOf(0, 450, 180, 450, 180, 700), pattern)
@@ -35,11 +40,20 @@ class VibrationPatternsTest {
     }
 
     @Test
-    fun channelDiagnosticsRespectUserControlledSettings() {
-        assertEquals(VibrationPatterns.ChannelStatus.NOT_CREATED, VibrationPatterns.channelStatus(false, 4, true))
-        assertEquals(VibrationPatterns.ChannelStatus.BLOCKED, VibrationPatterns.channelStatus(true, 0, true))
-        assertEquals(VibrationPatterns.ChannelStatus.LOW_IMPORTANCE, VibrationPatterns.channelStatus(true, 2, true))
-        assertEquals(VibrationPatterns.ChannelStatus.VIBRATION_DISABLED, VibrationPatterns.channelStatus(true, 4, false))
-        assertEquals(VibrationPatterns.ChannelStatus.READY, VibrationPatterns.channelStatus(true, 4, true))
+    fun channelDiagnosticsRequireBothSoundAndVibration() {
+        assertEquals(VibrationPatterns.ChannelStatus.NOT_CREATED,
+            VibrationPatterns.channelStatus(false, 4, true, true))
+        assertEquals(VibrationPatterns.ChannelStatus.BLOCKED,
+            VibrationPatterns.channelStatus(true, 0, true, true))
+        assertEquals(VibrationPatterns.ChannelStatus.LOW_IMPORTANCE,
+            VibrationPatterns.channelStatus(true, 2, true, true))
+        assertEquals(VibrationPatterns.ChannelStatus.VIBRATION_DISABLED,
+            VibrationPatterns.channelStatus(true, 4, false, true))
+        assertEquals(VibrationPatterns.ChannelStatus.SOUND_DISABLED,
+            VibrationPatterns.channelStatus(true, 4, true, false))
+        assertEquals(VibrationPatterns.ChannelStatus.SOUND_AND_VIBRATION_DISABLED,
+            VibrationPatterns.channelStatus(true, 4, false, false))
+        assertEquals(VibrationPatterns.ChannelStatus.READY,
+            VibrationPatterns.channelStatus(true, 4, true, true))
     }
 }

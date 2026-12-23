@@ -1,11 +1,13 @@
 # StepPulse ❤️
 
-A tiny offline-first native Android walking reminder. The default reminder interval is 20 minutes, and you can customize it from 10 seconds up to 200 days. Reminders provide vibration, a notification, and a rotating motivational quote.
+A tiny offline-first native Android walking reminder. The default reminder interval is 20 minutes, and you can customize it from 10 seconds up to 200 days. Reminders provide a notification with vibration, Android's default notification sound, and a rotating motivational quote.
 
 ## Behavior
 - Choose an interval in seconds, minutes, hours, or days (10 seconds–200 days).
 - Start and stop the reminder schedule from inside the app.
-- Use **Test notification + vibration** to check alert delivery immediately.
+- Use **Test notification (sound + vibration)** to check notification-channel alert delivery immediately.
+- Use **Test device vibration** to test the phone's vibrator independently.
+- Android's notification channel controls alert sound and vibration; the app creates a new channel on upgrade so existing channel preferences are not silently overwritten. Users can change both in StepPulse's walking reminder notification settings.
 - Notification action **Silence vibration** silences only the current vibration and dismisses that notification. It never cancels the next reminder.
 - Exact alarms are used where Android allows them. Android 12+ requires **Alarms & reminders** access for exact scheduling.
 - Notification permission is requested on Android 13+; notification channel settings can also be disabled by the user.

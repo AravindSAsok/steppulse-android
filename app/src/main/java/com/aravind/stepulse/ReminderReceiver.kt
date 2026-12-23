@@ -6,7 +6,10 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
+import android.provider.Settings
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
@@ -70,7 +73,9 @@ class ReminderReceiver : BroadcastReceiver() {
         } catch (_: SecurityException) {
             -1
         }
-        Log.i(TAG, "notification_prepare source=${context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LAST_NOTIFICATION_SOURCE, "unknown")} channel=$CHANNEL_ID importance=${channel?.importance} shouldVibrate=${channel?.shouldVibrate()} pattern=$pattern interruptionFilter=$interruptionFilter")
+        val channelSound = channel?.sound?.toString() ?: "none"
+        val channelAudioUsage = channel?.audioAttributes?.usage ?: -1
+        Log.i(TAG, "notification_prepare source=${context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LAST_NOTIFICATION_SOURCE, "unknown")} channel=$CHANNEL_ID importance=${channel?.importance} shouldVibrate=${channel?.shouldVibrate()} pattern=$pattern sound=$channelSound audioUsage=$channelAudioUsage interruptionFilter=$interruptionFilter")
 
         val quote = QUOTES.random()
         val openApp = PendingIntent.getActivity(context, 100,
@@ -109,13 +114,20 @@ class ReminderReceiver : BroadcastReceiver() {
             .build()
         manager.notify(NOTIFICATION_ID, notification)
         val postedAt = System.currentTimeMillis()
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        val notificationPrefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val source = notificationPrefs.getString(KEY_LAST_NOTIFICATION_SOURCE, "unknown")
+        val notificationEdit = notificationPrefs.edit()
             .putLong(KEY_LAST_NOTIFICATION_POSTED_AT, postedAt)
             .putString(KEY_LAST_NOTIFICATION_CHANNEL, CHANNEL_ID)
             .putString(KEY_LAST_NOTIFICATION_CATEGORY, ReminderNotificationPolicy.category)
             .putString(KEY_LAST_NOTIFICATION_RESULT, "notify() returned at $postedAt")
-            .apply()
-        Log.i(TAG, "notification_post_returned source=${context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LAST_NOTIFICATION_SOURCE, "unknown")} id=$NOTIFICATION_ID channel=$CHANNEL_ID category=${ReminderNotificationPolicy.category} postedAt=$postedAt")
+        if (source == SOURCE_SCHEDULED) {
+            notificationEdit.putLong(KEY_LAST_SCHEDULED_NOTIFICATION_AT, postedAt)
+        } else if (source == SOURCE_MANUAL_TEST) {
+            notificationEdit.putLong(KEY_LAST_MANUAL_NOTIFICATION_AT, postedAt)
+        }
+        notificationEdit.apply()
+        Log.i(TAG, "notification_post_returned source=$source id=$NOTIFICATION_ID channel=$CHANNEL_ID category=${ReminderNotificationPolicy.category} postedAt=$postedAt")
     }
 
     companion object {
@@ -131,12 +143,15 @@ class ReminderReceiver : BroadcastReceiver() {
         const val KEY_LAST_NOTIFICATION_CHANNEL = "last_notification_channel"
         const val KEY_LAST_NOTIFICATION_CATEGORY = "last_notification_category"
         const val KEY_LAST_NOTIFICATION_RESULT = "last_notification_post_result"
+        const val KEY_LAST_SCHEDULED_NOTIFICATION_AT = "last_scheduled_notification_at"
+        const val KEY_LAST_MANUAL_NOTIFICATION_AT = "last_manual_notification_at"
         const val TAG = "StepPulseReminder"
         private const val SOURCE_SCHEDULED = "scheduled"
         private const val SOURCE_MANUAL_TEST = "manual_test"
-        // A new ID is required because v2 was created with vibration disabled;
-        // Android does not let the app change that existing channel setting.
-        const val CHANNEL_ID = "step_pulse_walk_v3"
+        // v3 already exists on upgraded phones without a configured notification
+        // sound. Android owns existing channel settings, so create v4 instead of
+        // trying to mutate v3. User preferences and reminder alarms remain intact.
+        const val CHANNEL_ID = "step_pulse_walk_v4"
         const val NOTIFICATION_ID = 2020
 
         private val QUOTES = listOf(
@@ -168,14 +183,21 @@ class ReminderReceiver : BroadcastReceiver() {
             // Never overwrite a channel after creation: the user owns its alert settings.
             if (manager.getNotificationChannel(CHANNEL_ID) != null) return
 
+            val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                ?: Settings.System.DEFAULT_NOTIFICATION_URI
+            val soundAttributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "Walking reminders",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "StepPulse walking reminders with vibration"
+                description = "StepPulse walking reminders with sound and vibration"
                 enableVibration(true)
                 vibrationPattern = VibrationPatterns.reminder()
+                setSound(soundUri, soundAttributes)
                 setShowBadge(true)
             }
             manager.createNotificationChannel(channel)

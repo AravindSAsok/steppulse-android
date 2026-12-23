@@ -10,6 +10,8 @@ internal object VibrationPatterns {
     enum class ChannelStatus {
         READY,
         VIBRATION_DISABLED,
+        SOUND_DISABLED,
+        SOUND_AND_VIBRATION_DISABLED,
         BLOCKED,
         LOW_IMPORTANCE,
         NOT_CREATED
@@ -25,12 +27,15 @@ internal object VibrationPatterns {
     fun channelStatus(
         channelExists: Boolean,
         importance: Int,
-        shouldVibrate: Boolean
+        shouldVibrate: Boolean,
+        hasSound: Boolean
     ): ChannelStatus {
         if (!channelExists) return ChannelStatus.NOT_CREATED
         if (importance == 0) return ChannelStatus.BLOCKED
         if (importance < 3) return ChannelStatus.LOW_IMPORTANCE
+        if (!shouldVibrate && !hasSound) return ChannelStatus.SOUND_AND_VIBRATION_DISABLED
         if (!shouldVibrate) return ChannelStatus.VIBRATION_DISABLED
+        if (!hasSound) return ChannelStatus.SOUND_DISABLED
         return ChannelStatus.READY
     }
 }

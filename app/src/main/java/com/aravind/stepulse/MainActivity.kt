@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.VibrationEffect
 import android.os.Bundle
 import android.provider.Settings
 import android.graphics.Color
@@ -41,6 +42,7 @@ class MainActivity : Activity() {
         window.statusBarColor = Color.rgb(143, 23, 63)
         window.navigationBarColor = Color.rgb(255, 241, 245)
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        ReminderReceiver.ensureNotificationChannel(this)
         createScreen()
         loadSavedInterval()
         refreshState()
@@ -162,15 +164,22 @@ class MainActivity : Activity() {
             topMargin = dp(10)
         })
 
-        val testButton = makeButton("Test notification + vibration", Color.rgb(255, 228, 237), Color.rgb(143, 23, 63)) {
+        val testButton = makeButton("Test notification (channel vibration)", Color.rgb(255, 228, 237), Color.rgb(143, 23, 63)) {
             testAlert()
         }
         content.addView(testButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(10)
         })
 
-        val settingsButton = makeButton("Open notification settings", Color.rgb(255, 228, 237), Color.rgb(143, 23, 63)) {
-            openAppSettings()
+        val vibrationTestButton = makeButton("Test device vibration", Color.rgb(255, 228, 237), Color.rgb(143, 23, 63)) {
+            testDeviceVibration()
+        }
+        content.addView(vibrationTestButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            topMargin = dp(8)
+        })
+
+        val settingsButton = makeButton("Open walking reminder vibration settings", Color.rgb(255, 228, 237), Color.rgb(143, 23, 63)) {
+            openReminderChannelSettings()
         }
         content.addView(settingsButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(10)
@@ -281,10 +290,50 @@ class MainActivity : Activity() {
             return
         }
         try {
+            ReminderReceiver.ensureNotificationChannel(this)
             ReminderReceiver().testNow(this)
-            Toast.makeText(this, "Test alert sent. Check notification and vibration settings.", Toast.LENGTH_LONG).show()
+            val channel = getSystemService(android.app.NotificationManager::class.java)
+                .getNotificationChannel(ReminderReceiver.CHANNEL_ID)
+            val channelState = VibrationPatterns.channelStatus(
+                channelExists = channel != null,
+                importance = channel?.importance ?: android.app.NotificationManager.IMPORTANCE_NONE,
+                shouldVibrate = channel?.shouldVibrate() == true
+            )
+            val message = when (channelState) {
+                VibrationPatterns.ChannelStatus.READY ->
+                    "Test notification sent. Android channel vibration is enabled."
+                VibrationPatterns.ChannelStatus.VIBRATION_DISABLED ->
+                    "Notification sent, but channel vibration is OFF. Open reminder settings."
+                VibrationPatterns.ChannelStatus.BLOCKED ->
+                    "The walking reminder notification channel is blocked."
+                VibrationPatterns.ChannelStatus.LOW_IMPORTANCE ->
+                    "Notification channel importance is low. Open reminder settings."
+                VibrationPatterns.ChannelStatus.NOT_CREATED ->
+                    "Walking reminder notification channel is not available."
+            }
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         } catch (_: RuntimeException) {
-            Toast.makeText(this, "Test alert failed. Check app notification settings.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Test notification failed. Check app notification settings.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun testDeviceVibration() {
+        val vibrator = ReminderReceiver.getVibrator(this)
+        if (vibrator == null || !vibrator.hasVibrator()) {
+            Toast.makeText(this, "This device does not expose a working vibrator.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.VIBRATE) != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "Vibration permission is unavailable.", Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            vibrator.vibrate(VibrationEffect.createWaveform(VibrationPatterns.manualTest(), -1))
+            Toast.makeText(this, "Device vibration test requested.", Toast.LENGTH_SHORT).show()
+        } catch (_: SecurityException) {
+            Toast.makeText(this, "Android blocked the vibration request.", Toast.LENGTH_LONG).show()
+        } catch (_: RuntimeException) {
+            Toast.makeText(this, "Device vibration test failed.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -298,16 +347,26 @@ class MainActivity : Activity() {
         refreshState()
     }
 
-    private fun openAppSettings() {
-        val intent = if (Build.VERSION.SDK_INT >= 26) {
-            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+    private fun openReminderChannelSettings() {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                putExtra(Settings.EXTRA_CHANNEL_ID, ReminderReceiver.CHANNEL_ID)
+            }
         } else {
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
         }
         try {
             startActivity(intent)
         } catch (_: Exception) {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            try {
+                startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                )
+            } catch (_: Exception) {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            }
         }
     }
 
@@ -334,11 +393,29 @@ class MainActivity : Activity() {
         val messages = mutableListOf<String>()
         messages.add(if (notificationEnabled) "✓ Notifications allowed" else "⚠ Notifications are blocked")
         messages.add(if (exactEnabled) "✓ Exact alarms allowed" else "⚠ Alarms & reminders access needed")
-        val channel = if (Build.VERSION.SDK_INT >= 26)
-            getSystemService(android.app.NotificationManager::class.java).getNotificationChannel(ReminderReceiver.CHANNEL_ID)
+        val notificationManager = getSystemService(android.app.NotificationManager::class.java)
+        val channel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            notificationManager.getNotificationChannel(ReminderReceiver.CHANNEL_ID)
         else null
-        if (channel != null && channel.importance == android.app.NotificationManager.IMPORTANCE_NONE)
-            messages.add("⚠ Walking reminder channel is blocked")
+        val vibrator = ReminderReceiver.getVibrator(this)
+        messages.add(
+            if (vibrator?.hasVibrator() == true) "✓ Device vibrator detected"
+            else "⚠ Device vibrator unavailable"
+        )
+        val channelState = VibrationPatterns.channelStatus(
+            channelExists = channel != null,
+            importance = channel?.importance ?: android.app.NotificationManager.IMPORTANCE_NONE,
+            shouldVibrate = channel?.shouldVibrate() == true
+        )
+        messages.add(
+            when (channelState) {
+                VibrationPatterns.ChannelStatus.READY -> "✓ Walking reminder channel vibration enabled"
+                VibrationPatterns.ChannelStatus.VIBRATION_DISABLED -> "⚠ Walking reminder channel vibration is OFF"
+                VibrationPatterns.ChannelStatus.BLOCKED -> "⚠ Walking reminder notifications are blocked"
+                VibrationPatterns.ChannelStatus.LOW_IMPORTANCE -> "⚠ Walking reminder channel importance is low"
+                VibrationPatterns.ChannelStatus.NOT_CREATED -> "⚠ Walking reminder notification channel is missing"
+            }
+        )
         permissionStatus.text = messages.joinToString("\n")
         if (active && !exactEnabled) {
             prefs.edit().putString(ReminderReceiver.KEY_LAST_ERROR, "Exact alarm permission is disabled").apply()

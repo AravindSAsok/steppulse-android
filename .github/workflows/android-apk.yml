@@ -27,10 +27,13 @@ jobs:
           gradle-version: "8.9"
 
       - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 
       - name: Verify launcher icon in source and APK
         run: python3 scripts/verify_launcher_icon.py
+
+      - name: Verify vibration configuration
+        run: python3 scripts/verify_vibration_setup.py
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

@@ -7,7 +7,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
@@ -42,17 +41,8 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 
     private fun showNotification(context: Context) {
+        ensureNotificationChannel(context)
         val manager = context.getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(CHANNEL_ID, "Walking reminders",
-                NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "StepPulse walking reminders with vibration"
-                enableVibration(true)
-                vibrationPattern = VIBRATION_PATTERN
-                setShowBadge(true)
-            }
-            manager.createNotificationChannel(channel)
-        }
 
         val quote = QUOTES.random()
         val openApp = PendingIntent.getActivity(context, 100,
@@ -75,7 +65,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 // Android 8+ reads vibration from the channel. Older versions
                 // read it from the notification itself.
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-                    setVibrate(VIBRATION_PATTERN)
+                    setVibrate(VibrationPatterns.reminder())
                 }
             }
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -96,7 +86,6 @@ class ReminderReceiver : BroadcastReceiver() {
         // Android does not let the app change that existing channel setting.
         const val CHANNEL_ID = "step_pulse_walk_v3"
         const val NOTIFICATION_ID = 2020
-        private val VIBRATION_PATTERN = longArrayOf(0, 450, 180, 450, 180, 700)
 
         private val QUOTES = listOf(
             "A little walk can make a big difference.",
@@ -119,6 +108,25 @@ class ReminderReceiver : BroadcastReceiver() {
                 seconds % 60L == 0L -> (seconds / 60L).toString() + " minutes"
                 else -> seconds.toString() + " seconds"
             }
+        }
+
+        fun ensureNotificationChannel(context: Context) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+            val manager = context.getSystemService(NotificationManager::class.java)
+            // Never overwrite a channel after creation: the user owns its alert settings.
+            if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Walking reminders",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "StepPulse walking reminders with vibration"
+                enableVibration(true)
+                vibrationPattern = VibrationPatterns.reminder()
+                setShowBadge(true)
+            }
+            manager.createNotificationChannel(channel)
         }
 
         fun getVibrator(context: Context): Vibrator? =

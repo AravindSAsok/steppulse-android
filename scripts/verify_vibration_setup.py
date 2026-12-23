@@ -46,6 +46,8 @@ require('VibrationPatterns.channelStatus(' in main, "channel diagnostics are mis
 require('fun buildVibrationDiagnostics()' in main, "copyable on-device vibration diagnostics are missing")
 require('ChannelShouldVibrate=' in main, "diagnostic report omits actual channel vibration setting")
 require('InterruptionFilter=' in main, "diagnostic report omits DND/interruption filter")
+require('catch (_: SecurityException)' in main and 'catch (_: SecurityException)' in receiver,
+        "DND diagnostics must not crash without notification-policy access")
 require('DeviceIdle=' in main, "diagnostic report omits device idle state")
 require('receiver_delivered active=' in receiver, "scheduled receiver execution is not logged")
 require('notification_prepare source=' in receiver, "notification channel state is not logged before posting")

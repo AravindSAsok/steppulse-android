@@ -65,7 +65,12 @@ class ReminderReceiver : BroadcastReceiver() {
             manager.getNotificationChannel(CHANNEL_ID)
         } else null
         val pattern = channel?.vibrationPattern?.joinToString(",") ?: "pre-channel"
-        Log.i(TAG, "notification_prepare source=${context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LAST_NOTIFICATION_SOURCE, "unknown")} channel=$CHANNEL_ID importance=${channel?.importance} shouldVibrate=${channel?.shouldVibrate()} pattern=$pattern interruptionFilter=${manager.currentInterruptionFilter}")
+        val interruptionFilter = try {
+            manager.currentInterruptionFilter
+        } catch (_: SecurityException) {
+            -1
+        }
+        Log.i(TAG, "notification_prepare source=${context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LAST_NOTIFICATION_SOURCE, "unknown")} channel=$CHANNEL_ID importance=${channel?.importance} shouldVibrate=${channel?.shouldVibrate()} pattern=$pattern interruptionFilter=$interruptionFilter")
 
         val quote = QUOTES.random()
         val openApp = PendingIntent.getActivity(context, 100,

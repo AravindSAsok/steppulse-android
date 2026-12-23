@@ -409,12 +409,17 @@ class MainActivity : Activity() {
             packageInfo.versionCode.toLong()
         }
         val channelPattern = channel?.vibrationPattern?.joinToString(",") ?: "unavailable"
-        val dnd = when (manager.currentInterruptionFilter) {
+        val interruptionFilter = try {
+            manager.currentInterruptionFilter
+        } catch (_: SecurityException) {
+            -1
+        }
+        val dnd = when (interruptionFilter) {
             android.app.NotificationManager.INTERRUPTION_FILTER_ALL -> "ALL"
             android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY -> "PRIORITY"
             android.app.NotificationManager.INTERRUPTION_FILTER_ALARMS -> "ALARMS"
             android.app.NotificationManager.INTERRUPTION_FILTER_NONE -> "NONE"
-            else -> "UNKNOWN"
+            else -> "UNAVAILABLE"
         }
         return listOf(
             "StepPulse diagnostic report",
@@ -488,12 +493,17 @@ class MainActivity : Activity() {
                 VibrationPatterns.ChannelStatus.NOT_CREATED -> "⚠ Walking reminder notification channel is missing"
             }
         )
-        val dndText = when (notificationManager.currentInterruptionFilter) {
+        val dndFilter = try {
+            notificationManager.currentInterruptionFilter
+        } catch (_: SecurityException) {
+            -1 // Reading DND state requires notification policy access on some builds.
+        }
+        val dndText = when (dndFilter) {
             android.app.NotificationManager.INTERRUPTION_FILTER_ALL -> "DND off"
             android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY -> "DND priority only"
             android.app.NotificationManager.INTERRUPTION_FILTER_ALARMS -> "DND alarms only"
             android.app.NotificationManager.INTERRUPTION_FILTER_NONE -> "DND total silence"
-            else -> "DND state unknown"
+            else -> "DND state unavailable (policy access not granted)"
         }
         messages.add(dndText)
         val lastReceiver = prefs.getLong(ReminderReceiver.KEY_LAST_RECEIVER_AT, 0L)

@@ -68,7 +68,13 @@ class ReminderReceiver : BroadcastReceiver() {
                     setVibrate(VibrationPatterns.reminder())
                 }
             }
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            // This is a scheduled timer alert. Android 15 notification cooldown
+            // reduces repetitive reminder vibration for up to two minutes; the
+            // platform explicitly exempts CATEGORY_ALARM timer notifications.
+            .setCategory(ReminderNotificationPolicy.category)
+            // Reposting the same notification ID must remain alerting; the OS
+            // may still apply user-controlled policies such as Do Not Disturb.
+            .setOnlyAlertOnce(false)
             .setAutoCancel(true)
             .setContentIntent(openApp)
             .addAction(R.drawable.ic_step_pulse, "Silence vibration", silence)

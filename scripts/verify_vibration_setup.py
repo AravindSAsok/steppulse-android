@@ -7,6 +7,7 @@ manifest = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8
 main = (ROOT / "app/src/main/java/com/aravind/stepulse/MainActivity.kt").read_text(encoding="utf-8")
 receiver = (ROOT / "app/src/main/java/com/aravind/stepulse/ReminderReceiver.kt").read_text(encoding="utf-8")
 patterns = (ROOT / "app/src/main/java/com/aravind/stepulse/VibrationPatterns.kt").read_text(encoding="utf-8")
+policy = (ROOT / "app/src/main/java/com/aravind/stepulse/ReminderNotificationPolicy.kt").read_text(encoding="utf-8")
 gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
 workflow = (ROOT / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
 
@@ -42,6 +43,14 @@ require('Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS' in main,
 require('Settings.EXTRA_CHANNEL_ID' in main, "channel settings shortcut does not target the reminder channel")
 require('channel?.shouldVibrate()' in main, "actual notification-channel vibration state is not inspected")
 require('VibrationPatterns.channelStatus(' in main, "channel diagnostics are missing")
+require('NotificationCompat.CATEGORY_ALARM' in policy,
+        "scheduled timer notifications are not classified as alarm/timer notifications")
+require('.setCategory(ReminderNotificationPolicy.category)' in receiver,
+        "reminder notification does not use the alarm/timer category")
+require('.setOnlyAlertOnce(false)' in receiver,
+        "repeated reminder updates are configured not to alert again")
+require('CATEGORY_REMINDER' not in receiver,
+        "scheduled timer notification still uses the cooldown-attenuated reminder category")
 
 require('fun isValid(pattern: LongArray)' in patterns, "vibration-pattern validation helper is missing")
 require('testImplementation("junit:junit:4.13.2")' in gradle, "JUnit unit-test dependency is missing")
@@ -52,5 +61,7 @@ print("PASS: vibration and notification permission declarations")
 print("PASS: high-importance channel creation preserves existing user-controlled settings")
 print("PASS: scheduled reminders continue independently of the single-notification silence action")
 print("PASS: direct-device and notification-channel vibration tests are separate")
+print("PASS: scheduled reminders use the Android alarm/timer category for Android 15 cooldown exemption")
+print("PASS: repeated notification-ID updates remain eligible to alert")
 print("PASS: channel diagnostics and channel-specific settings navigation are present")
 print("PASS: unit tests and launcher-icon verification are enforced by CI")

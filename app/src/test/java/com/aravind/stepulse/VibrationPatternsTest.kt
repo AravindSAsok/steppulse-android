@@ -1,5 +1,6 @@
 package com.aravind.stepulse
 
+import androidx.core.app.NotificationCompat
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -7,6 +8,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VibrationPatternsTest {
+    @Test
+    fun scheduledReminderUsesAlarmTimerCategory() {
+        assertEquals(NotificationCompat.CATEGORY_ALARM, ReminderNotificationPolicy.category)
+    }
+
     @Test
     fun reminderPatternHasValidPausesAndActivePulses() {
         val pattern = VibrationPatterns.reminder()

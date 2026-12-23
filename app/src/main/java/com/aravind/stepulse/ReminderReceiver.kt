@@ -9,19 +9,35 @@ import android.content.Intent
 import android.os.Build
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean(KEY_ACTIVE, false)) return
+        val receivedAt = System.currentTimeMillis()
+        prefs.edit().putLong(KEY_LAST_RECEIVER_AT, receivedAt).apply()
+        val active = prefs.getBoolean(KEY_ACTIVE, false)
+        Log.i(TAG, "receiver_delivered active=$active receivedAt=$receivedAt")
+        if (!active) {
+            Log.i(TAG, "receiver_skipped reason=reminders_inactive")
+            return
+        }
+        prefs.edit().putString(KEY_LAST_NOTIFICATION_SOURCE, SOURCE_SCHEDULED).apply()
 
         // Schedule first so a notification/vibrator failure cannot end the series.
         try {
             AlarmScheduler.scheduleNext(context)
-            prefs.edit().remove(KEY_LAST_ERROR).apply()
-        } catch (_: SecurityException) {
-            prefs.edit().putString(KEY_LAST_ERROR, "Exact alarm permission was revoked").apply()
+            val nextAt = prefs.getLong(KEY_NEXT_TRIGGER_AT, 0L)
+            prefs.edit().remove(KEY_LAST_ERROR)
+                .putString(KEY_LAST_SCHEDULE_RESULT, "scheduled at $nextAt")
+                .apply()
+            Log.i(TAG, "next_alarm_scheduled triggerAt=$nextAt")
+        } catch (error: SecurityException) {
+            prefs.edit().putString(KEY_LAST_ERROR, "Exact alarm permission was revoked")
+                .putString(KEY_LAST_SCHEDULE_RESULT, "failed: SecurityException")
+                .apply()
+            Log.e(TAG, "next_alarm_schedule_failed", error)
         }
 
         try {
@@ -29,20 +45,27 @@ class ReminderReceiver : BroadcastReceiver() {
             // deliver vibration through the notification channel instead of
             // relying on a direct Vibrator call from this receiver.
             showNotification(context)
-        } catch (_: RuntimeException) {
-            prefs.edit().putString(KEY_LAST_ERROR, "Notifications are blocked").apply()
+        } catch (error: RuntimeException) {
+            prefs.edit().putString(KEY_LAST_ERROR, "Notification post failed: " + error.javaClass.simpleName).apply()
+            Log.e(TAG, "scheduled_notification_failed", error)
         }
     }
 
     fun testNow(context: Context) {
-        // Use the same notification + channel vibration path as a scheduled
-        // reminder, so this test validates the actual alert configuration.
+        // Manual test and scheduled reminder share the same notification builder.
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_LAST_NOTIFICATION_SOURCE, SOURCE_MANUAL_TEST).apply()
         showNotification(context)
     }
 
     private fun showNotification(context: Context) {
         ensureNotificationChannel(context)
         val manager = context.getSystemService(NotificationManager::class.java)
+        val channel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.getNotificationChannel(CHANNEL_ID)
+        } else null
+        val pattern = channel?.vibrationPattern?.joinToString(",") ?: "pre-channel"
+        Log.i(TAG, "notification_prepare source=${context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LAST_NOTIFICATION_SOURCE, "unknown")} channel=$CHANNEL_ID importance=${channel?.importance} shouldVibrate=${channel?.shouldVibrate()} pattern=$pattern interruptionFilter=${manager.currentInterruptionFilter}")
 
         val quote = QUOTES.random()
         val openApp = PendingIntent.getActivity(context, 100,
@@ -80,6 +103,14 @@ class ReminderReceiver : BroadcastReceiver() {
             .addAction(R.drawable.ic_step_pulse, "Silence vibration", silence)
             .build()
         manager.notify(NOTIFICATION_ID, notification)
+        val postedAt = System.currentTimeMillis()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(KEY_LAST_NOTIFICATION_POSTED_AT, postedAt)
+            .putString(KEY_LAST_NOTIFICATION_CHANNEL, CHANNEL_ID)
+            .putString(KEY_LAST_NOTIFICATION_CATEGORY, ReminderNotificationPolicy.category)
+            .putString(KEY_LAST_NOTIFICATION_RESULT, "notify() returned at $postedAt")
+            .apply()
+        Log.i(TAG, "notification_post_returned source=${context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LAST_NOTIFICATION_SOURCE, "unknown")} id=$NOTIFICATION_ID channel=$CHANNEL_ID category=${ReminderNotificationPolicy.category} postedAt=$postedAt")
     }
 
     companion object {
@@ -88,6 +119,16 @@ class ReminderReceiver : BroadcastReceiver() {
         const val KEY_INTERVAL = "reminder_interval_millis"
         const val KEY_NEXT_TRIGGER_AT = "next_reminder_at"
         const val KEY_LAST_ERROR = "last_reminder_error"
+        const val KEY_LAST_RECEIVER_AT = "last_reminder_receiver_at"
+        const val KEY_LAST_SCHEDULE_RESULT = "last_reminder_schedule_result"
+        const val KEY_LAST_NOTIFICATION_POSTED_AT = "last_notification_posted_at"
+        const val KEY_LAST_NOTIFICATION_SOURCE = "last_notification_source"
+        const val KEY_LAST_NOTIFICATION_CHANNEL = "last_notification_channel"
+        const val KEY_LAST_NOTIFICATION_CATEGORY = "last_notification_category"
+        const val KEY_LAST_NOTIFICATION_RESULT = "last_notification_post_result"
+        const val TAG = "StepPulseReminder"
+        private const val SOURCE_SCHEDULED = "scheduled"
+        private const val SOURCE_MANUAL_TEST = "manual_test"
         // A new ID is required because v2 was created with vibration disabled;
         // Android does not let the app change that existing channel setting.
         const val CHANNEL_ID = "step_pulse_walk_v3"

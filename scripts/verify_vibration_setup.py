@@ -43,6 +43,14 @@ require('Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS' in main,
 require('Settings.EXTRA_CHANNEL_ID' in main, "channel settings shortcut does not target the reminder channel")
 require('channel?.shouldVibrate()' in main, "actual notification-channel vibration state is not inspected")
 require('VibrationPatterns.channelStatus(' in main, "channel diagnostics are missing")
+require('fun buildVibrationDiagnostics()' in main, "copyable on-device vibration diagnostics are missing")
+require('ChannelShouldVibrate=' in main, "diagnostic report omits actual channel vibration setting")
+require('InterruptionFilter=' in main, "diagnostic report omits DND/interruption filter")
+require('DeviceIdle=' in main, "diagnostic report omits device idle state")
+require('receiver_delivered active=' in receiver, "scheduled receiver execution is not logged")
+require('notification_prepare source=' in receiver, "notification channel state is not logged before posting")
+require('notification_post_returned source=' in receiver, "notification post result is not logged")
+require('KEY_LAST_RECEIVER_AT' in receiver, "last scheduled receiver timestamp is not persisted")
 require('NotificationCompat.CATEGORY_ALARM' in policy,
         "scheduled timer notifications are not classified as alarm/timer notifications")
 require('.setCategory(ReminderNotificationPolicy.category)' in receiver,
@@ -63,5 +71,7 @@ print("PASS: scheduled reminders continue independently of the single-notificati
 print("PASS: direct-device and notification-channel vibration tests are separate")
 print("PASS: scheduled reminders use the Android alarm/timer category for Android 15 cooldown exemption")
 print("PASS: repeated notification-ID updates remain eligible to alert")
+print("PASS: copyable diagnostics expose channel, DND, idle, schedule and notification state")
+print("PASS: scheduled receiver and notification pipeline emit structured logs")
 print("PASS: channel diagnostics and channel-specific settings navigation are present")
 print("PASS: unit tests and launcher-icon verification are enforced by CI")

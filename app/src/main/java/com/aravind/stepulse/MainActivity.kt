@@ -3,10 +3,13 @@ package com.aravind.stepulse
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
+import android.os.PowerManager
 import android.os.Bundle
 import android.provider.Settings
 import android.graphics.Color
@@ -188,6 +191,13 @@ class MainActivity : Activity() {
             openBatterySettings()
         }
         content.addView(batteryButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            topMargin = dp(8)
+        })
+
+        val diagnosticsButton = makeButton("Copy vibration diagnostics", Color.rgb(255, 228, 237), Color.rgb(143, 23, 63)) {
+            copyVibrationDiagnostics()
+        }
+        content.addView(diagnosticsButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(8)
         })
 
@@ -378,6 +388,68 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun copyVibrationDiagnostics() {
+        val clipboard = getSystemService(ClipboardManager::class.java)
+        clipboard.setPrimaryClip(ClipData.newPlainText("StepPulse vibration diagnostics", buildVibrationDiagnostics()))
+        Toast.makeText(this, "Vibration diagnostics copied. Paste them into ChatGPT.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun buildVibrationDiagnostics(): String {
+        val manager = getSystemService(android.app.NotificationManager::class.java)
+        val channel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.getNotificationChannel(ReminderReceiver.CHANNEL_ID)
+        } else null
+        val vibrator = ReminderReceiver.getVibrator(this)
+        val powerManager = getSystemService(PowerManager::class.java)
+        val packageInfo = packageManager.getPackageInfo(packageName, 0)
+        val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            packageInfo.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            packageInfo.versionCode.toLong()
+        }
+        val channelPattern = channel?.vibrationPattern?.joinToString(",") ?: "unavailable"
+        val dnd = when (manager.currentInterruptionFilter) {
+            android.app.NotificationManager.INTERRUPTION_FILTER_ALL -> "ALL"
+            android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY -> "PRIORITY"
+            android.app.NotificationManager.INTERRUPTION_FILTER_ALARMS -> "ALARMS"
+            android.app.NotificationManager.INTERRUPTION_FILTER_NONE -> "NONE"
+            else -> "UNKNOWN"
+        }
+        return listOf(
+            "StepPulse diagnostic report",
+            "Device=${Build.MANUFACTURER} ${Build.MODEL}",
+            "Android=${Build.VERSION.RELEASE} api=${Build.VERSION.SDK_INT} build=${Build.DISPLAY}",
+            "AppVersion=${packageInfo.versionName} ($versionCode)",
+            "NotificationsAllowed=${NotificationManagerCompat.from(this).areNotificationsEnabled()}",
+            "ExactAlarmAllowed=${AlarmScheduler.canSchedule(this)}",
+            "ReminderActive=${prefs.getBoolean(ReminderReceiver.KEY_ACTIVE, false)}",
+            "IntervalMillis=${prefs.getLong(ReminderReceiver.KEY_INTERVAL, AlarmScheduler.DEFAULT_INTERVAL_MILLIS)}",
+            "NextTrigger=${formatDiagnosticTime(prefs.getLong(ReminderReceiver.KEY_NEXT_TRIGGER_AT, 0L))}",
+            "DeviceVibratorPresent=${vibrator?.hasVibrator() == true}",
+            "ChannelId=${ReminderReceiver.CHANNEL_ID}",
+            "ChannelExists=${channel != null}",
+            "ChannelImportance=${channel?.importance ?: -1}",
+            "ChannelShouldVibrate=${channel?.shouldVibrate() ?: false}",
+            "ChannelVibrationPattern=$channelPattern",
+            "ChannelSound=${channel?.sound ?: "unavailable"}",
+            "InterruptionFilter=$dnd",
+            "DeviceIdle=${powerManager.isDeviceIdleMode}",
+            "LastReceiverAt=${formatDiagnosticTime(prefs.getLong(ReminderReceiver.KEY_LAST_RECEIVER_AT, 0L))}",
+            "LastScheduleResult=${prefs.getString(ReminderReceiver.KEY_LAST_SCHEDULE_RESULT, "not recorded")}",
+            "LastNotificationAt=${formatDiagnosticTime(prefs.getLong(ReminderReceiver.KEY_LAST_NOTIFICATION_POSTED_AT, 0L))}",
+            "LastNotificationSource=${prefs.getString(ReminderReceiver.KEY_LAST_NOTIFICATION_SOURCE, "not recorded")}",
+            "LastNotificationChannel=${prefs.getString(ReminderReceiver.KEY_LAST_NOTIFICATION_CHANNEL, "not recorded")}",
+            "LastNotificationCategory=${prefs.getString(ReminderReceiver.KEY_LAST_NOTIFICATION_CATEGORY, "not recorded")}",
+            "LastNotificationPostResult=${prefs.getString(ReminderReceiver.KEY_LAST_NOTIFICATION_RESULT, "not recorded")}",
+            "LastError=${prefs.getString(ReminderReceiver.KEY_LAST_ERROR, "none") ?: "none"}"
+        ).joinToString("\n")
+    }
+
+    private fun formatDiagnosticTime(timestamp: Long): String =
+        if (timestamp <= 0L) "never"
+        else java.text.DateFormat.getDateTimeInstance().format(java.util.Date(timestamp))
+
     private fun refreshState() {
         if (!::status.isInitialized) return
         val active = prefs.getBoolean(ReminderReceiver.KEY_ACTIVE, false)
@@ -416,6 +488,16 @@ class MainActivity : Activity() {
                 VibrationPatterns.ChannelStatus.NOT_CREATED -> "⚠ Walking reminder notification channel is missing"
             }
         )
+        val dndText = when (notificationManager.currentInterruptionFilter) {
+            android.app.NotificationManager.INTERRUPTION_FILTER_ALL -> "DND off"
+            android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY -> "DND priority only"
+            android.app.NotificationManager.INTERRUPTION_FILTER_ALARMS -> "DND alarms only"
+            android.app.NotificationManager.INTERRUPTION_FILTER_NONE -> "DND total silence"
+            else -> "DND state unknown"
+        }
+        messages.add(dndText)
+        val lastReceiver = prefs.getLong(ReminderReceiver.KEY_LAST_RECEIVER_AT, 0L)
+        messages.add(if (lastReceiver > 0L) "Last scheduled receiver: " + formatDiagnosticTime(lastReceiver) else "No scheduled receiver run recorded")
         permissionStatus.text = messages.joinToString("\n")
         if (active && !exactEnabled) {
             prefs.edit().putString(ReminderReceiver.KEY_LAST_ERROR, "Exact alarm permission is disabled").apply()
